@@ -5,6 +5,7 @@ import SwiftUI
 struct AlmondApp: App {
     @State private var opened: Result<Store, Error>
     @Environment(\.scenePhase) private var scenePhase
+    @State private var wasInBackground = false
 
     init() {
         _opened = State(initialValue: Result { try Store(databaseURL: databaseURL(), perform: Haptics.play) })
@@ -16,9 +17,14 @@ struct AlmondApp: App {
             case .success(let store):
                 RootView()
                     .environment(store)
-                    .onChange(of: scenePhase) { old, new in
-                        // Back from the background: pick up cards that came due.
-                        if old == .background, new == .active { store.send(.opened) }
+                    .onChange(of: scenePhase) { _, phase in
+                        // Back from the background (through .inactive): pick
+                        // up cards that came due. The core keeps a session.
+                        if phase == .background { wasInBackground = true }
+                        if phase == .active, wasInBackground {
+                            wasInBackground = false
+                            store.send(.opened)
+                        }
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
                         store.timeZoneChanged()
@@ -33,6 +39,8 @@ struct AlmondApp: App {
         }
         #if os(macOS)
         .defaultSize(width: 520, height: 640)
+        // One window: ⌘N adds a card instead of opening another window.
+        .commands { CommandGroup(replacing: .newItem) {} }
         #endif
     }
 }

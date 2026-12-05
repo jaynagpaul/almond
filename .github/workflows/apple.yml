@@ -47,12 +47,17 @@ jobs:
 
       - name: Pick an iPhone simulator
         run: |
+          # The newest iOS runtime's last iPhone. Keys look like
+          # com.apple.CoreSimulator.SimRuntime.iOS-26-1.
           udid=$(xcrun simctl list devices available --json | jq -r '
             [.devices | to_entries[]
-              | select(.key | contains("iOS"))
-              | .value[] | select(.name | startswith("iPhone"))]
-            | last | .udid')
+              | select(.key | test("SimRuntime\\.iOS-"))
+              | (.key | capture("iOS-(?<v>[0-9-]+)").v | split("-") | map(tonumber)) as $v
+              | .value[] | select(.name | startswith("iPhone")) | {v: $v, udid, name}]
+            | sort_by(.v) | last // empty | "\(.udid) \(.name)"')
+          if [ -z "$udid" ]; then echo "No iPhone simulator found"; exit 1; fi
           echo "Using simulator $udid"
+          udid=${udid%% *}
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
 
       - name: UI tests on the iPhone simulator

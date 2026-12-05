@@ -322,6 +322,23 @@ fn coming_back_to_the_foreground_keeps_the_session() {
 }
 
 #[test]
+fn opening_again_on_home_reloads_without_leaving_home() {
+    let mut app = App::with_cards(&[("one", "1")]);
+    let cmds = app.send(Event::Opened);
+    assert!(matches!(cmds.as_slice(), [Cmd::Db(DbCmd::LoadDue { .. })]));
+    assert_eq!(app.view(), ViewModel::Home { due: 1 });
+    app.msg(Msg::DueLoaded(vec![]));
+    assert_eq!(app.view(), ViewModel::Home { due: 0 });
+}
+
+#[test]
+fn a_session_cannot_start_with_nothing_due() {
+    let mut app = App::with_cards(&[]);
+    assert!(app.send(Event::StartReview).is_empty());
+    assert_eq!(app.view(), ViewModel::Home { due: 0 });
+}
+
+#[test]
 fn rerating_after_undo_times_only_the_second_look() {
     let mut app = App::with_cards(&[("one", "1"), ("two", "2")]);
     app.send(Event::StartReview);

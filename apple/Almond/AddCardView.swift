@@ -15,12 +15,12 @@ struct AddCardView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Front", text: $front, axis: .vertical)
+                TextField("Front", text: $front)
                     .focused($focus, equals: .front)
                     .submitLabel(.next)
                     .onSubmit { focus = .back }
                     .accessibilityIdentifier("front-field")
-                TextField("Back", text: $back, axis: .vertical)
+                TextField("Back", text: $back)
                     .focused($focus, equals: .back)
                     .submitLabel(.done)
                     .onSubmit(add)

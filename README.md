@@ -34,7 +34,7 @@ cargo run --release -p almond-store --example replay          # storage and sche
 
 ### Apple app
 
-Needs macOS with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+Needs an Apple silicon Mac with Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 ```sh
 ./scripts/build-apple.sh                        # Rust core -> apple/AlmondKit (XCFramework + bindings)

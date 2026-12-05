@@ -144,6 +144,13 @@ pub fn update(model: &mut Model, msg: Msg, env: &Env) -> Vec<Cmd> {
         // Coming back to the foreground mid-review keeps the session.
         (Msg::Event(Event::Opened), Screen::Review(_)) => vec![],
 
+        // On Home, reload behind the current list so it never blanks.
+        (Msg::Event(Event::Opened), Screen::Home { .. }) => vec![Cmd::Db(DbCmd::LoadDue {
+            now,
+            day_end: end_of_day(now, &env.tz),
+            limit: SESSION_LIMIT,
+        })],
+
         (Msg::Event(Event::Opened | Event::Close), _) => {
             model.screen = Screen::Loading;
             vec![
@@ -201,7 +208,7 @@ pub fn update(model: &mut Model, msg: Msg, env: &Env) -> Vec<Cmd> {
             cmds
         }
 
-        (Msg::Event(Event::StartReview), Screen::Home { due }) => {
+        (Msg::Event(Event::StartReview), Screen::Home { due }) if !due.is_empty() => {
             model.screen = Screen::Review(Session::start(mem::take(due), now));
             vec![Cmd::Render]
         }

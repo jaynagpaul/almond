@@ -33,9 +33,12 @@ public final class Store {
         core.dispatch(event: event)
     }
 
-    /// Call when the system time zone changes.
+    /// Call when the system time zone changes: Home recounts what is due
+    /// today in the new zone.
     public func timeZoneChanged() {
+        NSTimeZone.resetSystemTimeZone()
         core.setTimeZone(timeZone: TimeZone.current.identifier)
+        core.dispatch(event: .opened)
     }
 
     fileprivate func refresh() {
