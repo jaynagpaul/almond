@@ -100,7 +100,7 @@ impl Core {
     }
 
     /// Call when the system time zone changes. It applies from the next load
-    /// of due cards: sending `Opened` from Home reloads now, while a review
+    /// of due cards: sending `Opened` reloads Home now, while a review
     /// session in progress keeps its cards until it closes.
     pub fn set_time_zone(&self, time_zone: &str) {
         let tz = time_zone_named(time_zone);
