@@ -78,6 +78,23 @@ jobs:
             ls apple/build/screenshots
           fi
 
+      # Small JPEGs as base64 in the log, for readers (like Claude) that can
+      # read logs but not download artifacts. The full PNGs are the artifact.
+      - name: Screenshots in the log
+        if: always()
+        run: |
+          [ -f apple/build/screenshots/manifest.json ] || exit 0
+          cd apple/build/screenshots
+          jq -r '.[].attachments[] | "\(.exportedFileName)\t\(.suggestedHumanReadableName)"' manifest.json |
+          while IFS=$'\t' read -r file name; do
+            sips -s format jpeg -s formatOptions 60 -Z 900 "$file" --out /tmp/shot.jpg >/dev/null
+            echo "::group::${name%%_0_*}"
+            echo "SHOT-BEGIN ${name%%_0_*}"
+            base64 -i /tmp/shot.jpg
+            echo "SHOT-END"
+            echo "::endgroup::"
+          done
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
