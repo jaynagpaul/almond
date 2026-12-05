@@ -1,0 +1,88 @@
+name: Apple
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # CI checks behavior, not speed: skip fat LTO, which triples the Rust build.
+  CARGO_PROFILE_RELEASE_LTO: "off"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+  # The simulator and this Mac are arm64; the device slice is for local builds.
+  ALMOND_APPLE_TARGETS: aarch64-apple-ios-sim aarch64-apple-darwin
+
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Build the Rust core for Apple
+        run: ./scripts/build-apple.sh
+
+      - name: Swift bridge tests
+        run: swift test --package-path apple/AlmondKit
+
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen --spec apple/project.yml
+
+      - name: Build for Mac
+        run: >
+          xcodebuild build -quiet
+          -project apple/Almond.xcodeproj -scheme Almond
+          -destination 'platform=macOS'
+          -derivedDataPath apple/build/mac
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Pick an iPhone simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[]
+              | select(.key | contains("iOS"))
+              | .value[] | select(.name | startswith("iPhone"))]
+            | last | .udid')
+          echo "Using simulator $udid"
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: UI tests on the iPhone simulator
+        run: >
+          xcodebuild test -quiet
+          -project apple/Almond.xcodeproj -scheme Almond
+          -destination "platform=iOS Simulator,id=$SIM_UDID"
+          -derivedDataPath apple/build/ios
+          -resultBundlePath apple/build/UITests.xcresult
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          if [ -d apple/build/UITests.xcresult ]; then
+            xcrun xcresulttool export attachments \
+              --path apple/build/UITests.xcresult --output-path apple/build/screenshots
+            ls apple/build/screenshots
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: apple/build/screenshots
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: UITests.xcresult
+          path: apple/build/UITests.xcresult
+          if-no-files-found: ignore

@@ -25,3 +25,12 @@ rustc-ice-*.txt
 
 # Generated Swift bindings
 /generated
+
+# Apple build products: scripts/build-apple.sh and xcodegen make these
+/apple/AlmondKit/AlmondFFI.xcframework
+/apple/AlmondKit/Sources/AlmondKit/Generated
+/apple/AlmondKit/.build
+/apple/Almond.xcodeproj
+/apple/build
+.DS_Store
+xcuserdata/

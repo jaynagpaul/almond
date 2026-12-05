@@ -1,0 +1,56 @@
+# XcodeGen spec for the Almond app. Generate the project with:
+#   ../scripts/build-apple.sh && xcodegen
+name: Almond
+options:
+  bundleIdPrefix: dev.almond
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+packages:
+  AlmondKit:
+    path: AlmondKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEAD_CODE_STRIPPING: YES
+targets:
+  Almond:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources: [Almond]
+    dependencies:
+      - package: AlmondKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.almond.Almond
+        PRODUCT_NAME: Almond
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Almond
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.education
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        ENABLE_APP_SANDBOX: YES
+        CODE_SIGN_STYLE: Automatic
+  AlmondUITests:
+    type: bundle.ui-testing
+    supportedDestinations: [iOS]
+    sources: [AlmondUITests]
+    dependencies:
+      - target: Almond
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.almond.AlmondUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Almond
+schemes:
+  Almond:
+    build:
+      targets:
+        Almond: all
+    test:
+      targets:
+        - AlmondUITests
