@@ -9,11 +9,14 @@ rust-version.workspace = true
 [features]
 # Derives UniFFI traits on the types that cross into Swift. Off for pure Rust users.
 ffi = ["dep:uniffi"]
+# Derives serde traits on the types that cross into JavaScript.
+serde = ["dep:serde"]
 
 [dependencies]
 fsrs.workspace = true
 jiff.workspace = true
 ulid.workspace = true
+serde = { workspace = true, optional = true }
 uniffi = { workspace = true, optional = true }
 
 [lints]

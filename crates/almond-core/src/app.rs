@@ -11,6 +11,8 @@ const SESSION_LIMIT: u32 = 500;
 
 /// What the user did. This is the only input the shell can send.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type"))]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     /// The app launched or came to the foreground.
@@ -90,12 +92,15 @@ pub enum DbCmd {
 
 /// Work only the platform can do. Swift handles these and nothing else.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlatformCmd {
     Haptic { kind: Haptic },
 }
 
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Haptic {
     Reveal,

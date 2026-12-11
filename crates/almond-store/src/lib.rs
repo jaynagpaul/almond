@@ -11,7 +11,7 @@ use almond_core::{
     Card, CardId, CardState, DbCmd, Due, MemoryState, Msg, Rating, Review, ReviewId, Scheduler,
     Timestamp,
 };
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, MAIN_DB, OptionalExtension, Row, Transaction, params};
 
 pub use rusqlite::Error;
 
@@ -236,33 +236,134 @@ impl Store {
     /// On any SQLite failure.
     pub fn rebuild_states(&mut self, scheduler: &Scheduler) -> Result<usize, Error> {
         let tx = self.conn.transaction()?;
-        tx.execute("DELETE FROM card_state", [])?;
-        let mut count = 0;
-        {
-            let mut stmt = tx.prepare(
-                "SELECT id, card, at, rating, took_ms FROM reviews
-                 WHERE id NOT IN (SELECT review FROM undone_reviews)
-                 ORDER BY card, at, id",
-            )?;
-            let mut rows = stmt.query_map([], review)?.peekable();
-            let mut batch = Vec::new();
-            while let Some(r) = rows.next() {
-                let r = r?;
-                let card = r.card;
-                batch.push(r);
-                let last_of_card = !matches!(rows.peek(), Some(Ok(next)) if next.card == card);
-                if last_of_card {
-                    if let Some(state) = scheduler.fold(&batch) {
-                        put_state(&tx, card, &state)?;
-                        count += 1;
-                    }
-                    batch.clear();
-                }
-            }
-        }
+        let count = refold(&tx, scheduler)?;
         tx.commit()?;
         Ok(count)
     }
+
+    /// The whole database as one SQLite file, for a backup.
+    ///
+    /// # Errors
+    /// On any SQLite failure.
+    pub fn export(&mut self) -> Result<Vec<u8>, Error> {
+        Ok(self.conn.serialize(MAIN_DB)?.to_vec())
+    }
+
+    /// Merges a backup made by [`Store::export`] into this database: cards
+    /// and reviews missing here are added, nothing is overwritten or removed,
+    /// and the cached state is refolded from the merged log. Importing the
+    /// same file twice changes nothing the second time.
+    ///
+    /// # Errors
+    /// If `backup` is not an Almond database, or on any SQLite failure.
+    pub fn import(&mut self, backup: &[u8], scheduler: &Scheduler) -> Result<Imported, Error> {
+        let source = open_backup(backup)?;
+        let tx = self.conn.transaction()?;
+        let cards = copy_rows(
+            &source,
+            &tx,
+            "SELECT id, front, back FROM cards",
+            "INSERT OR IGNORE INTO cards (id, front, back) VALUES (?1, ?2, ?3)",
+        )?;
+        let reviews = copy_rows(
+            &source,
+            &tx,
+            "SELECT id, card, at, rating, took_ms FROM reviews",
+            "INSERT OR IGNORE INTO reviews (id, card, at, rating, took_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        let undone = copy_rows(
+            &source,
+            &tx,
+            "SELECT review FROM undone_reviews",
+            "INSERT OR IGNORE INTO undone_reviews (review) VALUES (?1)",
+        )?;
+        if reviews + undone > 0 {
+            refold(&tx, scheduler)?;
+        }
+        tx.commit()?;
+        Ok(Imported { cards, reviews })
+    }
+}
+
+/// Opens a backup file read-only in memory, after checking it is an Almond
+/// database this version understands.
+fn open_backup(file: &[u8]) -> Result<Connection, Error> {
+    let mut file = file.to_vec();
+    // An in-memory copy cannot use a write-ahead log; read it as a
+    // rollback-journal file, which is the same pages.
+    if file.len() >= 20 && file[18] == 2 && file[19] == 2 {
+        file[18] = 1;
+        file[19] = 1;
+    }
+    let mut conn = Connection::open_in_memory()?;
+    let len = file.len();
+    conn.deserialize_read_exact(MAIN_DB, file.as_slice(), len, true)?;
+    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if version != 1 {
+        return Err(Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_NOTADB),
+            Some("this file is not an Almond backup".into()),
+        ));
+    }
+    Ok(conn)
+}
+
+/// Inserts every row `select` returns from `from` with `insert`, binding
+/// columns in order. Returns how many rows were new.
+fn copy_rows(
+    from: &Connection,
+    to: &Connection,
+    select: &str,
+    insert: &str,
+) -> Result<usize, Error> {
+    let mut select = from.prepare(select)?;
+    let columns = select.column_count();
+    let mut insert = to.prepare(insert)?;
+    let mut rows = select.query([])?;
+    let mut added = 0;
+    while let Some(row) = rows.next()? {
+        let values = (0..columns)
+            .map(|i| row.get::<_, rusqlite::types::Value>(i))
+            .collect::<Result<Vec<_>, _>>()?;
+        added += insert.execute(rusqlite::params_from_iter(values))?;
+    }
+    Ok(added)
+}
+
+/// What an import added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Imported {
+    pub cards: usize,
+    pub reviews: usize,
+}
+
+/// Replaces every cached state with a fold over the live log. Returns how
+/// many cards have a state.
+fn refold(tx: &Transaction, scheduler: &Scheduler) -> Result<usize, Error> {
+    tx.execute("DELETE FROM card_state", [])?;
+    let mut stmt = tx.prepare(
+        "SELECT id, card, at, rating, took_ms FROM reviews
+         WHERE id NOT IN (SELECT review FROM undone_reviews)
+         ORDER BY card, at, id",
+    )?;
+    let mut rows = stmt.query_map([], review)?.peekable();
+    let mut batch = Vec::new();
+    let mut count = 0;
+    while let Some(r) = rows.next() {
+        let r = r?;
+        let card = r.card;
+        batch.push(r);
+        let last_of_card = !matches!(rows.peek(), Some(Ok(next)) if next.card == card);
+        if last_of_card {
+            if let Some(state) = scheduler.fold(&batch) {
+                put_state(tx, card, &state)?;
+                count += 1;
+            }
+            batch.clear();
+        }
+    }
+    Ok(count)
 }
 
 fn put_state(conn: &Connection, card: CardId, s: &CardState) -> Result<(), Error> {

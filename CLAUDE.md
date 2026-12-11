@@ -1,10 +1,10 @@
 # Almond
 
-A general-use flashcard app for macOS and iOS. The product goal is an app that feels crafted and fast, in both performance and interaction. See README.md for the architecture and how to build.
+A general-use flashcard app. The main shell is an offline-first PWA (`web/`, installed to the iPhone Home Screen); a SwiftUI shell for macOS and iOS also exists. The product goal is an app that feels crafted and fast, in both performance and interaction. See README.md for the architecture and how to build.
 
 ## Shape of the code
 
-- **Rust core, thin SwiftUI shell.** All decisions live in Rust. Swift sends events, draws the view model, and performs the few platform effects only it can. If Swift code branches on domain state, move that branch into the core.
+- **Rust core, thin shells.** All decisions live in Rust. The shell (TypeScript or Swift) sends events, draws the view model, and performs the few platform effects only it can. If shell code branches on domain state, move that branch into the core.
 - **Elm architecture.** `update(&mut Model, Msg, Env) -> Vec<Cmd>` and `view(&Model) -> ViewModel` are pure. No clock reads, randomness, or I/O inside them. Time and entropy come in through `Env`, effects go out as `Cmd` values.
 - **The review log is the source of truth.** Reviews are append-only and idempotent. `card_state` is a cache derived from the log, and must always be rebuildable from it.
 - **v1 scope.** Two-sided cards, FSRS scheduling, local SQLite. No Anki import and no sync yet.
@@ -17,6 +17,8 @@ Before you call a change done, run the same checks as `.github/workflows/ci.yml`
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo clippy -p almond-web --target wasm32-unknown-unknown -- -D warnings
+./scripts/web-wasm.sh && cd web && npm run build && npx playwright test
 ```
 
 ## Principles

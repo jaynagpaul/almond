@@ -4,6 +4,8 @@ use crate::session::Phase;
 
 /// Everything the shell draws. Plain data, no behavior.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type"))]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ViewModel {
     Loading,
@@ -24,6 +26,7 @@ pub enum ViewModel {
 }
 
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardView {
     pub front: String,
@@ -37,6 +40,7 @@ pub struct CardView {
 }
 
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Intervals {
     pub again: String,

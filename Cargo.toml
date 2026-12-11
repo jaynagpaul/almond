@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/almond-core", "crates/almond-store", "crates/almond-ffi"]
+members = ["crates/almond-core", "crates/almond-store", "crates/almond-ffi", "crates/almond-web"]
 
 [workspace.package]
 edition = "2024"
@@ -12,7 +12,8 @@ almond-core = { path = "crates/almond-core" }
 almond-store = { path = "crates/almond-store" }
 fsrs = "7.0"
 jiff = { version = "1.0", default-features = false, features = ["std"] }
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled", "serialize"] }
+serde = { version = "1", features = ["derive"] }
 ulid = { version = "3", default-features = false }
 uniffi = "0.33"
 thiserror = "2"
@@ -34,3 +35,8 @@ missing_panics_doc = "allow"
 [profile.release]
 lto = true
 codegen-units = 1
+
+# The browser downloads the core, so trade a little speed for size.
+[profile.web]
+inherits = "release"
+opt-level = "z"
