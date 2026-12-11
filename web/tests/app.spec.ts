@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 // Shown with a failing test's output.
 test.beforeEach(({ page }) => {
@@ -82,7 +83,7 @@ test('opens and works with no network after the first visit', async ({ page, con
   await expect(page.getByText('1 card reviewed')).toBeVisible()
 })
 
-test('a backup restores cards and reviews into a fresh install', async ({ page, browser }) => {
+test('a backup restores cards and reviews into a fresh install', async ({ page, newContext }) => {
   await page.goto('./')
   await addCards(page, [
     ['uno', 'one'],
@@ -99,7 +100,7 @@ test('a backup restores cards and reviews into a fresh install', async ({ page, 
   await page.getByRole('button', { name: 'Save backup' }).click()
   const backup = await (await downloading).path()
 
-  const fresh = await browser.newPage()
+  const fresh = (await newContext()).pages()[0]
   await fresh.goto('./')
   await expect(fresh.getByText('All caught up')).toBeVisible()
   await fresh.getByRole('button', { name: 'Backup' }).click()

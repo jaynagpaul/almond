@@ -271,7 +271,6 @@ function AddSheet({
 }) {
   const back = useRef<HTMLTextAreaElement>(null)
   const [added, setAdded] = useState(0)
-  const [ready, setReady] = useState(false)
 
   useEffect(() => {
     if (open) {
@@ -280,17 +279,18 @@ function AddSheet({
     }
   }, [open])
 
-  const sync = () => setReady(!!front.current?.value.trim() && !!back.current?.value.trim())
-
   const add = (e?: TargetedEvent) => {
     e?.preventDefault()
     const f = front.current!
     const b = back.current!
-    if (!f.value.trim() || !b.value.trim()) return
+    // The core ignores a card with a blank side; keep what was typed.
+    if (!f.value.trim() || !b.value.trim()) {
+      ;(f.value.trim() ? b : f).focus()
+      return
+    }
     send({ type: 'AddCard', front: f.value, back: b.value })
     f.value = ''
     b.value = ''
-    setReady(false)
     setAdded((n) => n + 1)
     f.focus()
   }
@@ -304,17 +304,17 @@ function AddSheet({
       <form class="add" onSubmit={add} onKeyDown={onKeyDown}>
         <label>
           <span>Front</span>
-          <textarea ref={front} rows={2} onInput={sync} tabIndex={open ? 0 : -1} />
+          <textarea ref={front} rows={2} tabIndex={open ? 0 : -1} />
         </label>
         <label>
           <span>Back</span>
-          <textarea ref={back} rows={2} onInput={sync} tabIndex={open ? 0 : -1} />
+          <textarea ref={back} rows={2} tabIndex={open ? 0 : -1} />
         </label>
         <div class="sheet-actions">
           <span class="added" aria-live="polite">
             {added > 0 ? `${count(added, 'card')} added` : ''}
           </span>
-          <button class="primary small" type="submit" disabled={!ready} tabIndex={open ? 0 : -1}>
+          <button class="primary small" type="submit" tabIndex={open ? 0 : -1}>
             Add
           </button>
         </div>
