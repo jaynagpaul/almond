@@ -45,7 +45,7 @@ export type Request =
 export type Reply =
   | { type: 'frame'; frame: Frame }
   | { type: 'exported'; bytes: Uint8Array<ArrayBuffer> }
-  | { type: 'imported'; cards: number; reviews: number }
+  | { type: 'imported'; cards: number; reviews: number; undone: number }
   | { type: 'failed'; action: 'export' | 'import'; message: string }
   | { type: 'fatal'; message: string }
   /** Another tab has the database open; this one opens once it closes. */

@@ -20,6 +20,7 @@ pub struct Core {
 struct ImportResult {
     cards: usize,
     reviews: usize,
+    undone: usize,
     frame: Frame,
 }
 
@@ -74,8 +75,8 @@ impl Core {
         Ok(self.runtime.export()?)
     }
 
-    /// Merges a backup in. Returns `{ cards, reviews, frame }`: how many of
-    /// each were new, and the frame to draw.
+    /// Merges a backup in. Returns `{ cards, reviews, undone, frame }`: how
+    /// many of each were new, and the frame to draw.
     ///
     /// # Errors
     /// If the file is not an Almond backup; nothing changes then.
@@ -85,6 +86,7 @@ impl Core {
         to_js(&ImportResult {
             cards: imported.cards,
             reviews: imported.reviews,
+            undone: imported.undone,
             frame,
         })
     }

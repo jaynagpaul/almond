@@ -113,7 +113,9 @@ test('a file that is not a backup is refused', async ({ page }) => {
   const choosing = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Restore from backup' }).click()
   await (await choosing).setFiles({ name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') })
-  await expect(page.getByText('That file isn’t an Almond backup.')).toBeVisible()
+  await expect(
+    page.getByText('Couldn’t restore: this file is not an Almond backup.'),
+  ).toBeVisible()
   await expect(due(page)).toHaveText('1')
 })
 

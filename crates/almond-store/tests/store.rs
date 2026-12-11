@@ -234,7 +234,8 @@ fn a_backup_restores_cards_reviews_and_schedule_into_an_empty_store() {
         imported,
         Imported {
             cards: 2,
-            reviews: 2
+            reviews: 2,
+            undone: 1
         }
     );
     assert_eq!(
@@ -253,13 +254,7 @@ fn importing_the_same_backup_twice_changes_nothing() {
     review(&mut store, &s, card, 0, Rating::Good, 1);
     let backup = store.export().unwrap();
 
-    assert_eq!(
-        store.import(&backup, &s).unwrap(),
-        Imported {
-            cards: 0,
-            reviews: 0
-        }
-    );
+    assert_eq!(store.import(&backup, &s).unwrap(), Imported::default());
     assert_eq!(store.reviews(card).unwrap().len(), 1);
 }
 
@@ -312,4 +307,57 @@ fn a_file_that_is_not_an_almond_backup_is_refused_and_changes_nothing() {
     // The store still works, and a real backup still imports after a failure.
     let backup = store.export().unwrap();
     assert!(store.import(&backup, &s).is_ok());
+}
+
+/// A backup made from a store, then altered with raw SQL.
+fn tampered_backup(name: &str, sql: &str) -> Vec<u8> {
+    let dir = std::env::temp_dir().join(format!("almond-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("almond.db");
+    {
+        let s = Scheduler::default();
+        let mut store = Store::open(&path).unwrap();
+        let card = new_card(&mut store, 1, "q");
+        review(&mut store, &s, card, 0, Rating::Good, 1);
+    }
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(sql)
+        .unwrap();
+    let backup = Store::open(&path).unwrap().export().unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    backup
+}
+
+#[test]
+fn a_damaged_backup_is_refused_whole() {
+    let s = Scheduler::default();
+    for (name, sql) in [
+        (
+            "short-id",
+            "PRAGMA foreign_keys = OFF; UPDATE cards SET id = zeroblob(15);",
+        ),
+        (
+            "bad-rating",
+            "PRAGMA ignore_check_constraints = ON; UPDATE reviews SET rating = 7;",
+        ),
+    ] {
+        let backup = tampered_backup(name, sql);
+        let mut store = Store::open_in_memory().unwrap();
+        new_card(&mut store, 9, "mine");
+        assert!(store.import(&backup, &s).is_err(), "{name} was accepted");
+        assert_eq!(
+            due_fronts(&mut store, 0),
+            ["mine"],
+            "{name} changed the store"
+        );
+    }
+}
+
+#[test]
+fn a_backup_from_a_newer_version_is_refused() {
+    let backup = tampered_backup("newer", "PRAGMA user_version = 2;");
+    let mut store = Store::open_in_memory().unwrap();
+    let err = store.import(&backup, &Scheduler::default()).unwrap_err();
+    assert!(err.to_string().contains("newer version"), "{err}");
 }

@@ -67,25 +67,33 @@ async function handle(request: Request) {
           const bytes = core.export() as Uint8Array<ArrayBuffer>
           post({ type: 'exported', bytes }, [bytes.buffer])
         } catch (e) {
+          if (e instanceof WebAssembly.RuntimeError) throw e
           post({ type: 'failed', action: 'export', message: message(e) })
         }
         break
       case 'import':
         try {
-          const { cards, reviews, frame } = core.import(request.bytes) as {
+          const { cards, reviews, undone, frame } = core.import(request.bytes) as {
             cards: number
             reviews: number
+            undone: number
             frame: Frame
           }
           postFrame(frame)
-          post({ type: 'imported', cards, reviews })
+          post({ type: 'imported', cards, reviews, undone })
         } catch (e) {
+          if (e instanceof WebAssembly.RuntimeError) throw e
           post({ type: 'failed', action: 'import', message: message(e) })
         }
         break
     }
   } catch (e) {
-    // A panic leaves the WebAssembly instance unusable.
+    // A panic traps, and leaves the WebAssembly instance unusable. Any other
+    // error (an event the core cannot parse) is a shell bug: log it and go on.
+    if (!(e instanceof WebAssembly.RuntimeError)) {
+      console.error('almond:', e)
+      return
+    }
     dead = true
     post({ type: 'fatal', message: message(e) })
   }

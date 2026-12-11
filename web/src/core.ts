@@ -41,16 +41,14 @@ worker.onmessage = ({ data }: MessageEvent<Reply>) => {
       break
     case 'imported':
       l.notice(
-        data.cards + data.reviews === 0
+        data.cards + data.reviews + data.undone === 0
           ? 'Nothing new in that backup.'
           : `Restored ${count(data.cards, 'card')} and ${count(data.reviews, 'review')}.`,
       )
       break
     case 'failed':
       l.notice(
-        data.action === 'import'
-          ? 'That file isn’t an Almond backup.'
-          : `Couldn’t make a backup: ${data.message}`,
+        `Couldn’t ${data.action === 'import' ? 'restore' : 'make a backup'}: ${data.message}.`,
       )
       break
     case 'fatal':
