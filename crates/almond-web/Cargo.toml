@@ -1,0 +1,31 @@
+[package]
+name = "almond-web"
+version = "0.1.0"
+description = "Almond's runtime for the browser: the core and SQLite in a web worker."
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+almond-core = { workspace = true, features = ["serde"] }
+almond-store.workspace = true
+serde.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+console_error_panic_hook = "0.1"
+# FSRS draws on `rand`, which needs to be told where browser entropy lives.
+getrandom = { version = "0.4", features = ["wasm_js"] }
+# Bundles the time zone database; browsers give a zone name, not its rules.
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+js-sys = "0.3"
+serde-wasm-bindgen = "0.6"
+sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
+sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+[lints]
+workspace = true

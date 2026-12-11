@@ -1,0 +1,20 @@
+{
+  "name": "almond-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "wasm": "../scripts/web-wasm.sh",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

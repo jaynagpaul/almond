@@ -1,5 +1,5 @@
 use almond_core::{Card, CardId, DbCmd, Msg, Rating, Review, ReviewId, Scheduler, Timestamp};
-use almond_store::Store;
+use almond_store::{Imported, Store};
 
 const DAY: i64 = 86_400_000;
 
@@ -208,4 +208,156 @@ fn long_intervals_are_due_all_day_but_short_steps_wait_their_turn() {
     };
     assert_eq!(fronts(&store, before_hard), ["good"]);
     assert_eq!(fronts(&store, hard_due), ["hard", "good"]);
+}
+
+#[test]
+fn a_backup_restores_cards_reviews_and_schedule_into_an_empty_store() {
+    let s = Scheduler::default();
+    let mut phone = Store::open_in_memory().unwrap();
+    let card = new_card(&mut phone, 1, "q");
+    new_card(&mut phone, 2, "new");
+    review(&mut phone, &s, card, 0, Rating::Good, 1);
+    let r = review(&mut phone, &s, card, 3, Rating::Again, 2);
+    phone
+        .apply(DbCmd::UndoReview {
+            review: r.id,
+            card,
+            restore: None,
+        })
+        .unwrap();
+    phone.rebuild_states(&s).unwrap();
+    let backup = phone.export().unwrap();
+
+    let mut restored = Store::open_in_memory().unwrap();
+    let imported = restored.import(&backup, &s).unwrap();
+    assert_eq!(
+        imported,
+        Imported {
+            cards: 2,
+            reviews: 2,
+            undone: 1
+        }
+    );
+    assert_eq!(
+        restored.reviews(card).unwrap(),
+        phone.reviews(card).unwrap()
+    );
+    assert_eq!(restored.state(card).unwrap(), phone.state(card).unwrap());
+    assert_eq!(due_fronts(&mut restored, 0), ["new"]);
+}
+
+#[test]
+fn importing_the_same_backup_twice_changes_nothing() {
+    let s = Scheduler::default();
+    let mut store = Store::open_in_memory().unwrap();
+    let card = new_card(&mut store, 1, "q");
+    review(&mut store, &s, card, 0, Rating::Good, 1);
+    let backup = store.export().unwrap();
+
+    assert_eq!(store.import(&backup, &s).unwrap(), Imported::default());
+    assert_eq!(store.reviews(card).unwrap().len(), 1);
+}
+
+#[test]
+fn importing_merges_reviews_made_on_both_sides_and_refolds_the_schedule() {
+    let s = Scheduler::default();
+    let mut a = Store::open_in_memory().unwrap();
+    let card = new_card(&mut a, 1, "q");
+    let mut b = Store::open_in_memory().unwrap();
+    b.import(&a.export().unwrap(), &s).unwrap();
+
+    let first = review(&mut a, &s, card, 0, Rating::Good, 1);
+    let second = review(&mut b, &s, card, 5, Rating::Hard, 2);
+    a.import(&b.export().unwrap(), &s).unwrap();
+
+    assert_eq!(a.reviews(card).unwrap(), [first, second]);
+    // The same as one device that saw both reviews in order.
+    let mut one = Store::open_in_memory().unwrap();
+    new_card(&mut one, 1, "q");
+    review(&mut one, &s, card, 0, Rating::Good, 1);
+    review(&mut one, &s, card, 5, Rating::Hard, 2);
+    assert_eq!(a.state(card).unwrap(), one.state(card).unwrap());
+}
+
+#[test]
+fn a_backup_of_a_file_database_imports() {
+    let dir = std::env::temp_dir().join(format!("almond-backup-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut store = Store::open(dir.join("almond.db")).unwrap();
+    new_card(&mut store, 1, "kept");
+    let backup = store.export().unwrap();
+    drop(store);
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let mut restored = Store::open_in_memory().unwrap();
+    restored.import(&backup, &Scheduler::default()).unwrap();
+    assert_eq!(due_fronts(&mut restored, 0), ["kept"]);
+}
+
+#[test]
+fn a_file_that_is_not_an_almond_backup_is_refused_and_changes_nothing() {
+    let s = Scheduler::default();
+    let mut store = Store::open_in_memory().unwrap();
+    new_card(&mut store, 1, "q");
+    let e = store.import(b"not a database", &s);
+    eprintln!("{e:?}");
+    assert!(e.is_err());
+    assert!(store.import(&[], &s).is_err());
+    assert_eq!(due_fronts(&mut store, 0), ["q"]);
+    // The store still works, and a real backup still imports after a failure.
+    let backup = store.export().unwrap();
+    assert!(store.import(&backup, &s).is_ok());
+}
+
+/// A backup made from a store, then altered with raw SQL.
+fn tampered_backup(name: &str, sql: &str) -> Vec<u8> {
+    let dir = std::env::temp_dir().join(format!("almond-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("almond.db");
+    {
+        let s = Scheduler::default();
+        let mut store = Store::open(&path).unwrap();
+        let card = new_card(&mut store, 1, "q");
+        review(&mut store, &s, card, 0, Rating::Good, 1);
+    }
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(sql)
+        .unwrap();
+    let backup = Store::open(&path).unwrap().export().unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    backup
+}
+
+#[test]
+fn a_damaged_backup_is_refused_whole() {
+    let s = Scheduler::default();
+    for (name, sql) in [
+        (
+            "short-id",
+            "PRAGMA foreign_keys = OFF; UPDATE cards SET id = zeroblob(15);",
+        ),
+        (
+            "bad-rating",
+            "PRAGMA ignore_check_constraints = ON; UPDATE reviews SET rating = 7;",
+        ),
+    ] {
+        let backup = tampered_backup(name, sql);
+        let mut store = Store::open_in_memory().unwrap();
+        new_card(&mut store, 9, "mine");
+        assert!(store.import(&backup, &s).is_err(), "{name} was accepted");
+        assert_eq!(
+            due_fronts(&mut store, 0),
+            ["mine"],
+            "{name} changed the store"
+        );
+    }
+}
+
+#[test]
+fn a_backup_from_a_newer_version_is_refused() {
+    let backup = tampered_backup("newer", "PRAGMA user_version = 2;");
+    let mut store = Store::open_in_memory().unwrap();
+    let err = store.import(&backup, &Scheduler::default()).unwrap_err();
+    assert!(err.to_string().contains("newer version"), "{err}");
 }

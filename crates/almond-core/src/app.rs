@@ -11,6 +11,8 @@ const SESSION_LIMIT: u32 = 500;
 
 /// What the user did. This is the only input the shell can send.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type"))]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     /// The app launched or came to the foreground.
@@ -90,12 +92,15 @@ pub enum DbCmd {
 
 /// Work only the platform can do. Swift handles these and nothing else.
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlatformCmd {
     Haptic { kind: Haptic },
 }
 
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Haptic {
     Reveal,
@@ -144,16 +149,13 @@ pub fn update(model: &mut Model, msg: Msg, env: &Env) -> Vec<Cmd> {
         // Coming back to the foreground mid-review keeps the session.
         (Msg::Event(Event::Opened), Screen::Review(_)) => vec![],
 
+        // Coming back to Home refreshes the count in place, so the screen
+        // never blanks to Loading in between.
+        (Msg::Event(Event::Opened), Screen::Home { .. }) => vec![load_due(now, &env.tz)],
+
         (Msg::Event(Event::Opened | Event::Close), _) => {
             model.screen = Screen::Loading;
-            vec![
-                Cmd::Db(DbCmd::LoadDue {
-                    now,
-                    day_end: end_of_day(now, &env.tz),
-                    limit: SESSION_LIMIT,
-                }),
-                Cmd::Render,
-            ]
+            vec![load_due(now, &env.tz), Cmd::Render]
         }
 
         // A newer load (say, after a card was added mid-load) replaces the list.
@@ -192,11 +194,7 @@ pub fn update(model: &mut Model, msg: Msg, env: &Env) -> Vec<Cmd> {
                 }
                 // The load in flight may miss the new card; queue another
                 // behind the insert.
-                Screen::Loading | Screen::Failed { .. } => cmds.push(Cmd::Db(DbCmd::LoadDue {
-                    now,
-                    day_end: end_of_day(now, &env.tz),
-                    limit: SESSION_LIMIT,
-                })),
+                Screen::Loading | Screen::Failed { .. } => cmds.push(load_due(now, &env.tz)),
             }
             cmds
         }
@@ -224,6 +222,14 @@ pub fn update(model: &mut Model, msg: Msg, env: &Env) -> Vec<Cmd> {
         // result): ignore it rather than corrupt the flow.
         _ => vec![],
     }
+}
+
+fn load_due(now: Timestamp, tz: &TimeZone) -> Cmd {
+    Cmd::Db(DbCmd::LoadDue {
+        now,
+        day_end: end_of_day(now, tz),
+        limit: SESSION_LIMIT,
+    })
 }
 
 fn reveal(session: &mut Session, scheduler: &Scheduler, now: Timestamp) -> Vec<Cmd> {

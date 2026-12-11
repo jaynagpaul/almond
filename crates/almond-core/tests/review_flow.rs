@@ -396,3 +396,16 @@ fn review_times_are_kept_to_the_millisecond_the_log_stores() {
     });
     assert_eq!(Scheduler::default().fold([review]), state);
 }
+
+#[test]
+fn opening_again_on_home_refreshes_the_count_without_a_loading_screen() {
+    let mut app = App::with_cards(&[("q", "a")]);
+    let cmds = app.send(Event::Opened);
+    assert_eq!(app.view(), ViewModel::Home { due: 1 });
+    assert!(
+        cmds.iter()
+            .any(|c| matches!(c, Cmd::Db(DbCmd::LoadDue { .. })))
+    );
+    app.msg(Msg::DueLoaded(vec![]));
+    assert_eq!(app.view(), ViewModel::Home { due: 0 });
+}
