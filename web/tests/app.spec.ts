@@ -68,7 +68,14 @@ test('add cards, study them, and keep the progress across launches', async ({ pa
   await expect(due(page)).toHaveText('1')
 })
 
-test('opens and works with no network after the first visit', async ({ page, context }) => {
+test('opens and works with no network after the first visit', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  // Playwright's WebKit fails any reload while offline, service worker or
+  // not (microsoft/playwright#9065); the next test covers WebKit instead.
+  test.skip(browserName === 'webkit', 'offline emulation is broken in Playwright WebKit')
   await page.goto('./')
   await expect(page.getByText('All caught up')).toBeVisible()
   await page.evaluate(() => navigator.serviceWorker.ready)
@@ -81,6 +88,32 @@ test('opens and works with no network after the first visit', async ({ page, con
   await page.getByRole('button', { name: 'Show answer' }).click()
   await page.getByRole('button', { name: /^Good/ }).click()
   await expect(page.getByText('1 card reviewed')).toBeVisible()
+})
+
+test('every file the app loads is in the offline cache', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.getByText('All caught up')).toBeVisible()
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  // Reload under the service worker, then compare what loaded with what it cached.
+  await page.reload()
+  await expect(page.getByText('All caught up')).toBeVisible()
+  const { controlled, missing } = await page.evaluate(async () => {
+    const loaded = [
+      location.href,
+      ...performance.getEntriesByType('resource').map((e) => e.name),
+    ].filter((url) => new URL(url).origin === location.origin && !url.endsWith('/sw.js'))
+    const cached = new Set<string>()
+    for (const name of await caches.keys()) {
+      for (const request of await (await caches.open(name)).keys()) cached.add(request.url)
+    }
+    const strip = (url: string) => url.split(/[?#]/)[0]
+    return {
+      controlled: !!navigator.serviceWorker.controller,
+      missing: loaded.map(strip).filter((url) => !cached.has(url)),
+    }
+  })
+  expect(controlled).toBe(true)
+  expect(missing).toEqual([])
 })
 
 test('a backup restores cards and reviews into a fresh install', async ({ page, newContext }) => {

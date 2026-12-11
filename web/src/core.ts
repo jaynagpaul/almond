@@ -20,13 +20,22 @@ export const send = (event: Event) => request({ type: 'event', event })
 export const requestExport = () => request({ type: 'export' })
 export const importBackup = (bytes: Uint8Array) => request({ type: 'import', bytes }, [bytes.buffer])
 
+// Replies that arrive before the app listens (the worker can answer
+// before the first render) wait here.
+let early: Reply[] = []
+
 export function listen(l: Listener) {
   listener = l
+  for (const reply of early) deliver(l, reply)
+  early = []
 }
 
 worker.onmessage = ({ data }: MessageEvent<Reply>) => {
-  const l = listener
-  if (!l) return
+  if (listener) deliver(listener, data)
+  else early.push(data)
+}
+
+function deliver(l: Listener, data: Reply) {
   switch (data.type) {
     case 'frame': {
       const { view, effects, errors } = data.frame
@@ -60,6 +69,10 @@ worker.onmessage = ({ data }: MessageEvent<Reply>) => {
   }
 }
 
-worker.onerror = (e) => listener?.fatal(e.message || 'The app failed to start.')
+worker.onerror = (e) => {
+  const reply: Reply = { type: 'fatal', message: e.message || 'The app failed to start.' }
+  if (listener) deliver(listener, reply)
+  else early.push(reply)
+}
 
 export const count = (n: number, noun: string) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`
