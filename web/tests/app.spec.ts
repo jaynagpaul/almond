@@ -1,5 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
 
+// Shown with a failing test's output.
+test.beforeEach(({ page }) => {
+  page.on('console', (m) => console.log(`console.${m.type()}: ${m.text()}`))
+  page.on('pageerror', (e) => console.log(`pageerror: ${e.message}`))
+})
+
+test.afterEach(async ({ page }, info) => {
+  if (info.status !== info.expectedStatus && !page.isClosed()) {
+    console.log(`screen: ${await page.locator('main').innerText().catch(() => '(none)')}`)
+  }
+})
+
 async function addCards(page: Page, cards: [string, string][]) {
   await page.getByRole('button', { name: 'Add cards' }).click()
   const sheet = page.getByRole('dialog', { name: 'Add cards' })
